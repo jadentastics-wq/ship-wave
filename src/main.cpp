@@ -3,44 +3,36 @@
 
 using namespace geode::prelude;
 
-// while this exists, the game moves the ship as if it were a wave
-struct AsWave {
-    PlayerObject* player;
-    bool active;
-
-    AsWave(PlayerObject* p) : player(p) {
-        active = p->m_isShip && Mod::get()->getSettingValue<bool>("enabled");
-        if (active) {
-            player->m_isShip = false;
-            player->m_isDart = true;
-        }
-    }
-    ~AsWave() {
-        if (active) {
-            player->m_isDart = false;
-            player->m_isShip = true;
-        }
-    }
-};
-
-class $modify(PlayerObject) {
-    void update(float dt) {
-        AsWave wave(this);
-        PlayerObject::update(dt);
-    }
-
-    void updateJump(float dt) {
-        AsWave wave(this);
-        PlayerObject::updateJump(dt);
-    }
+class $modify(ShipWavePlayer, PlayerObject) {
+    struct Fields {
+        bool holding = false;
+    };
 
     bool pushButton(PlayerButton button) {
-        AsWave wave(this);
+        if (button == PlayerButton::Jump) m_fields->holding = true;
         return PlayerObject::pushButton(button);
     }
 
     bool releaseButton(PlayerButton button) {
-        AsWave wave(this);
+        if (button == PlayerButton::Jump) m_fields->holding = false;
         return PlayerObject::releaseButton(button);
+    }
+
+    void update(float dt) {
+        bool active = m_isShip && !m_isDead && !m_isDashing &&
+            Mod::get()->getSettingValue<bool>("enabled");
+        float startY = this->getPositionY();
+
+        PlayerObject::update(dt);
+        if (!active) return;
+
+        // move up or down at 45 degrees like the wave (steeper when mini)
+        float step = 5.770002f * m_playerSpeed * dt;
+        if (m_vehicleSize < 1.f) step *= 2.f;
+        float direction = m_fields->holding ? 1.f : -1.f;
+        if (m_isUpsideDown) direction = -direction;
+
+        this->setPositionY(startY + step * direction);
+        m_yVelocity = direction; // so block collisions know which way we go
     }
 };
